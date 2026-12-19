@@ -15,6 +15,10 @@ CHROME="${CHROME:-/opt/google/chrome/chrome}"
 VERSION="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$ROOT/extension/manifest.json")"
 
 mkdir -p "$DIST" "$ROOT/keys"
+if [[ ! -f "$ROOT/extension/config.js" ]]; then
+  echo "warning: extension/config.js missing; SharePoint tabs will NOT pop out." >&2
+  echo "         copy extension/config.example.js to extension/config.js and set TENANT_NAMES." >&2
+fi
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 cp -a "$ROOT/extension" "$STAGE/$NAME"

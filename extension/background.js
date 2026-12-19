@@ -10,8 +10,26 @@ const OFFICE_APP_HOSTS = new Set([
   "loop.cloud.microsoft",
   "visio.cloud.microsoft",
   "whiteboard.cloud.microsoft",
-  "forms.cloud.microsoft",
 ]);
+
+// SharePoint is restricted to your own tenant(s): anyone can create a
+// *.sharepoint.com tenant, so matching the whole domain would let a third-party
+// link pull a tab into a popup window. Tenant names (the "contoso" in
+// contoso.sharepoint.com) come from config.js, which is gitignored; see
+// config.example.js. With no config, no SharePoint tab is popped out.
+let TENANTS = [];
+try {
+  importScripts("config.js");
+  TENANTS = (self.TENANT_NAMES || []).map((n) => String(n).toLowerCase());
+} catch {
+  // config.js missing: keep the empty allowlist.
+}
+
+function isTenantSharePointHost(host) {
+  return TENANTS.some(
+    (name) => host === `${name}.sharepoint.com` || host === `${name}-my.sharepoint.com`
+  );
+}
 
 const SKIP_HOSTS = [
   "login.microsoftonline.com",
@@ -86,7 +104,7 @@ function isOfficeDocUrl(rawUrl) {
   }
 
   // SharePoint / OneDrive for Business document & editor URLs (excludes folder browsing/downloads)
-  if (host.endsWith(".sharepoint.com")) {
+  if (isTenantSharePointHost(host)) {
     if (/\/_layouts\/15\/download\.aspx/i.test(path)) return false;
     return SHAREPOINT_DOC_PATH.test(path) || hasQueryParam(params, "sourcedoc");
   }

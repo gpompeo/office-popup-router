@@ -38,12 +38,18 @@ Notes:
 
 ## What it matches
 
-- Dedicated web apps: `word.cloud.microsoft`, `excel.cloud.microsoft`, `powerpoint.cloud.microsoft`, `onenote.cloud.microsoft`, `loop.cloud.microsoft`, `visio.cloud.microsoft`, `whiteboard.cloud.microsoft`, `forms.cloud.microsoft`
+- Dedicated web apps: `word.cloud.microsoft`, `excel.cloud.microsoft`, `powerpoint.cloud.microsoft`, `onenote.cloud.microsoft`, `loop.cloud.microsoft`, `visio.cloud.microsoft`, `whiteboard.cloud.microsoft`
 - Office Online editors: `*.officeapps.live.com`
-- SharePoint / OneDrive document & sharing URLs (`/:w:/`, `/:x:/`, `/:p:/`, `/:o:/`, `/:v:/`, `/:b:/`, `/:u:/`, `/:t:/`, `Doc.aspx`, `WopiFrame.aspx`, `viewer.aspx`, `sourcedoc=...`)
+- SharePoint document & sharing URLs, **only on your own tenant** (see Configure below) (`/:w:/`, `/:x:/`, `/:p:/`, `/:o:/`, `/:v:/`, `/:b:/`, `/:u:/`, `/:t:/`, `Doc.aspx`, `WopiFrame.aspx`, `viewer.aspx`, `sourcedoc=...`)
 - Personal OneDrive document views/editors (`/edit`, `/view`, `o=OneUp`, `action=edit`, `action=view`)
 - Short links: `1drv.ms/w|x|p|o|v|b/...`
 - `office.com/launch/word|excel|powerpoint|onenote|visio`
+
+## Configure
+
+SharePoint is restricted to your own tenant, because anyone can create a `*.sharepoint.com` tenant and a third-party link should not pull a tab into a popup. Copy `extension/config.example.js` to `extension/config.js` (gitignored) and set `TENANT_NAMES` (the `contoso` in `contoso.sharepoint.com`; `contoso-my.sharepoint.com` is covered too). Without it, no SharePoint tab is popped out. Rebuild or reload after editing.
+
+`forms.cloud.microsoft` is deliberately not matched: it serves content authored by others.
 
 ## What it ignores
 
