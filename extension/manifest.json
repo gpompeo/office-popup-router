@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Office Popup Router",
-  "version": "1.1.2",
+  "version": "1.1.3",
   "description": "Opens Microsoft Office, SharePoint, and OneDrive document links in chromeless popup windows.",
   "permissions": ["tabs", "storage"],
   "storage": { "managed_schema": "schema.json" },
