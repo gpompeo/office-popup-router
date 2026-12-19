@@ -1,0 +1,12 @@
+{
+  "ExtensionInstallForcelist": [
+    "nikohoknhagnbfcpkncalinkdbocklbp;https://raw.githubusercontent.com/gpompeo/office-popup-router/main/updates.xml"
+  ],
+  "3rdparty": {
+    "extensions": {
+      "nikohoknhagnbfcpkncalinkdbocklbp": {
+        "TenantNames": []
+      }
+    }
+  }
+}
