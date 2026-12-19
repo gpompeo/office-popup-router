@@ -40,9 +40,31 @@ BRANCH="${OPR_BRANCH:-main}"
 if [[ -n "$GITHUB_REPO" && ! "$GITHUB_REPO" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]]; then
   echo "error: github_repo must look like owner/repo, got: $GITHUB_REPO" >&2; exit 1
 fi
+if [[ -n "$GITHUB_REPO" ]]; then
+  CODEBASE="https://github.com/$GITHUB_REPO/releases/download/v$VERSION/$NAME.crx"
+  UPDATE_URL="https://raw.githubusercontent.com/$GITHUB_REPO/$BRANCH/updates.xml"
+else
+  CODEBASE="file://$DIST/$NAME.crx"
+  UPDATE_URL="file://$DIST/updates.xml"
+fi
+
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 cp -a "$ROOT/extension" "$STAGE/$NAME"
+
+# Chrome uses the policy's update URL only for the FIRST install. Later updates
+# follow update_url in the extension's own manifest (default: the Chrome Web
+# Store, which does not know this ID, so upgrades silently never happen). Inject
+# it into the packaged copy only; the source manifest stays loadable unpacked.
+if [[ -n "$GITHUB_REPO" ]]; then
+  python3 - "$STAGE/$NAME/manifest.json" "$UPDATE_URL" <<'PY'
+import json, sys
+path, url = sys.argv[1], sys.argv[2]
+m = json.load(open(path))
+m["update_url"] = url
+json.dump(m, open(path, "w"), indent=2)
+PY
+fi
 
 # A throwaway profile keeps this working while your normal Chrome is running.
 PACK_ARGS=(--user-data-dir="$STAGE/profile" --headless=new --no-first-run --disable-gpu
@@ -56,14 +78,6 @@ cp "$STAGE/$NAME.crx" "$DIST/$NAME.crx"
 
 # Extension ID = first 16 bytes of SHA-256(public key DER), mapped to a-p.
 ID="$(openssl pkey -in "$KEY" -pubout -outform DER | sha256sum | head -c 32 | tr '0-9a-f' 'a-p')"
-
-if [[ -n "$GITHUB_REPO" ]]; then
-  CODEBASE="https://github.com/$GITHUB_REPO/releases/download/v$VERSION/$NAME.crx"
-  UPDATE_URL="https://raw.githubusercontent.com/$GITHUB_REPO/$BRANCH/updates.xml"
-else
-  CODEBASE="file://$DIST/$NAME.crx"
-  UPDATE_URL="file://$DIST/updates.xml"
-fi
 
 cat > "$DIST/updates.xml" <<EOF
 <?xml version='1.0' encoding='UTF-8'?>
