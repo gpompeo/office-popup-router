@@ -10,6 +10,9 @@ Because Omarchy web apps share your default Chrome/Chromium profile, this catche
 extension/   the extension itself (manifest.json, background.js, icons/)
 assets/      icon source (icon.svg), not shipped in the package
 scripts/     build.sh: packs the CRX and generates updates.xml + policy JSON
+updates.xml  update manifest served via raw.githubusercontent.com (generated, committed)
+policy.example.json  sample managed policy (see "The policy file")
+config.example.json  sample local config (tenant_names, github_repo)
 dist/        build output (gitignored; contains absolute local paths)
 keys/        signing key (gitignored; fixes the extension ID, back it up)
 ```
@@ -33,8 +36,40 @@ Then restart Chrome (or reload policies at `chrome://policy`). The extension sho
 Notes:
 
 - The policy uses `ExtensionInstallForcelist`, not `ExtensionSettings`. Omarchy's `omarchy-extensions.json` already sets `ExtensionSettings`, and Chrome keeps only one definition per policy name, so a second file defining it is silently dropped.
-- `build.sh` bakes this checkout's absolute path into `updates.xml` and the policy. If you move the repo, rebuild and re-copy the policy.
+- In the default `file://` mode, `build.sh` bakes this checkout's absolute path into `updates.xml` and the policy. If you move the repo, rebuild and re-copy the policy. GitHub mode (below) has no such paths.
 - To release a new version, bump `version` in `extension/manifest.json` and rebuild. Chrome picks it up on its next update check.
+
+## The policy file
+
+`build.sh` writes the policy to `dist/office-popup-router.json`. `policy.example.json` is the same file with an empty tenant list, pointing at this repo's published release:
+
+```json
+{
+  "ExtensionInstallForcelist": [
+    "<extension-id>;<update-url>"
+  ],
+  "3rdparty": {
+    "extensions": {
+      "<extension-id>": {
+        "TenantNames": []
+      }
+    }
+  }
+}
+```
+
+- `ExtensionInstallForcelist` force-installs the extension. The entry is `<extension-id>;<update-url>`, where the update URL is the `updates.xml` (`https://raw.githubusercontent.com/...` in GitHub mode, `file://...` otherwise). The extension ID comes from the signing key.
+- `3rdparty.extensions.<extension-id>.TenantNames` is the SharePoint allowlist (see Configure). It is read through `chrome.storage.managed`, so it never lives in the extension package. An empty list pops out no SharePoint tab.
+- Install it as one file in `/etc/opt/chrome/policies/managed/` (Google Chrome; Chromium uses `/etc/chromium/policies/managed/`). Do not add `ExtensionSettings` to it: Chrome keeps one definition per policy name across all files, so Omarchy's `omarchy-extensions.json` would win and silently drop yours. Check the effective values at `chrome://policy`.
+
+To install the published release without building anything:
+
+```bash
+cp policy.example.json my-policy.json   # edit TenantNames, e.g. ["yourtenant"]
+sudo cp my-policy.json /etc/opt/chrome/policies/managed/office-popup-router.json
+```
+
+Then reload policies at `chrome://policy`. To publish your own builds instead, change the extension ID and URL to your own (`build.sh` does this for you). The published extension ID only accepts updates signed by the original key.
 
 ## Hosting updates on GitHub (optional)
 
