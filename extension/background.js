@@ -151,7 +151,7 @@ function isOfficeDocUrl(rawUrl) {
 
 async function maybePopOutTab(tabId, candidateUrl, windowId) {
   if (tabId == null || handledTabIds.has(tabId)) return;
-  await tenantsReady;
+  await Promise.all([tenantsReady, historyReady]);
   if (!isOfficeDocUrl(candidateUrl)) return;
 
   // Claim before awaiting so concurrent onCreated/onUpdated events don't race.
@@ -165,17 +165,85 @@ async function maybePopOutTab(tabId, candidateUrl, windowId) {
       return;
     }
 
-    await chrome.windows.create({
+    // Snapshot the origin window before the tab leaves it: Chrome activates
+    // an arbitrary neighbour tab afterwards, not the one the user was on.
+    const restoreTabId = tabToRestore(windowId, tabId);
+
+    const popup = await chrome.windows.create({
       tabId,
       type: "popup",
       focused: true,
     });
+
+    await restoreOriginWindow(windowId, win.state, restoreTabId, popup.id);
   } catch {
     // Release claim so a later onUpdated event can retry if the tab was busy
     // or mid-attach.
     handledTabIds.delete(tabId);
   }
 }
+
+// Which tab was the user on before the link opened? Tracked per window, kept in
+// storage.session because the service worker can be suspended at any time.
+const lastActive = new Map(); // windowId -> { current, previous }
+
+const historyReady = chrome.storage.session
+  .get("lastActive")
+  .then((v) => {
+    for (const [id, h] of Object.entries(v.lastActive || {})) {
+      if (!lastActive.has(Number(id))) lastActive.set(Number(id), h);
+    }
+  })
+  .catch(() => {});
+
+function noteActivated(windowId, tabId) {
+  const h = lastActive.get(windowId);
+  if (h && h.current === tabId) return;
+  lastActive.set(windowId, { current: tabId, previous: h ? h.current : undefined });
+  chrome.storage.session
+    .set({ lastActive: Object.fromEntries(lastActive) })
+    .catch(() => {});
+}
+
+function tabToRestore(windowId, movedTabId) {
+  const h = lastActive.get(windowId);
+  if (!h) return undefined;
+  // A background-opened tab was never active: the current tab is already right.
+  return h.current === movedTabId ? h.previous : h.current;
+}
+
+// Put the origin window back the way it was. Failures here must never undo the
+// pop-out itself, so every step is best-effort.
+async function restoreOriginWindow(windowId, savedState, restoreTabId, popupId) {
+  try {
+    const tabs = await chrome.tabs.query({ windowId });
+    if (tabs.length === 0) {
+      // Link opened in a fresh window that the move left empty.
+      await chrome.windows.remove(windowId);
+      return;
+    }
+    if (restoreTabId != null && tabs.some((t) => t.id === restoreTabId && !t.active)) {
+      await chrome.tabs.update(restoreTabId, { active: true });
+    }
+    const now = await chrome.windows.get(windowId);
+    if (savedState && now.state !== savedState) {
+      await chrome.windows.update(windowId, { state: savedState });
+    }
+  } catch {
+    // Origin window already closed by Chrome (its only tab moved): nothing to restore.
+  } finally {
+    // Whatever the steps above did to focus, the popup is where the user is working.
+    chrome.windows.update(popupId, { focused: true }).catch(() => {});
+  }
+}
+
+chrome.tabs.onActivated.addListener(({ tabId, windowId }) => noteActivated(windowId, tabId));
+
+chrome.windows.onRemoved.addListener((windowId) => {
+  if (lastActive.delete(windowId)) {
+    chrome.storage.session.set({ lastActive: Object.fromEntries(lastActive) }).catch(() => {});
+  }
+});
 
 chrome.tabs.onCreated.addListener((tab) => {
   const url = tab.pendingUrl || tab.url;

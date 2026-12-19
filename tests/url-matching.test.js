@@ -1,7 +1,7 @@
 // Run: node tests/url-matching.test.js  (stubs the service-worker globals; no browser needed)
 const fs=require('fs'),vm=require('vm');
 async function load(cfg){
-  const self={}; const ctx={self,URL,chrome:{storage:{managed:{get:()=>cfg?Promise.resolve({TenantNames:cfg}):Promise.reject(new Error('no policy'))},onChanged:{addListener(){}}},tabs:{onCreated:{addListener(){}},onUpdated:{addListener(){}},onRemoved:{addListener(){}}},windows:{}},
+  const self={}; const ctx={self,URL,chrome:{storage:{session:{get:async()=>({}),set:async()=>{}},managed:{get:()=>cfg?Promise.resolve({TenantNames:cfg}):Promise.reject(new Error('no policy'))},onChanged:{addListener(){}}},tabs:{onCreated:{addListener(){}},onUpdated:{addListener(){}},onRemoved:{addListener(){}},onActivated:{addListener(){}}},windows:{onRemoved:{addListener(){}}}},
     };
   vm.createContext(ctx);
   vm.runInContext(fs.readFileSync(__dirname+'/../extension/background.js','utf8')+';this.f=isOfficeDocUrl;this.r=tenantsReady',ctx);
