@@ -36,6 +36,16 @@ Notes:
 - `build.sh` bakes this checkout's absolute path into `updates.xml` and the policy. If you move the repo, rebuild and re-copy the policy.
 - To release a new version, bump `version` in `extension/manifest.json` and rebuild. Chrome picks it up on its next update check.
 
+## Hosting updates on GitHub (optional)
+
+By default the policy points at `file://` paths in this checkout, and Chrome does not reliably re-check those for upgrades. To host updates on a **public** GitHub repo instead, set `"github_repo": "owner/repo"` in the same local config (or `OPR_GITHUB_REPO`; `OPR_BRANCH` overrides `main`) and run `scripts/build.sh`. It then:
+
+- points `codebase` at the release asset `https://github.com/<repo>/releases/download/v<version>/office-popup-router.crx`
+- points the policy at `https://raw.githubusercontent.com/<repo>/<branch>/updates.xml`
+- writes `updates.xml` to the repo root, which is the one generated file you commit
+
+Release in this order, so `updates.xml` never points at a CRX that does not exist yet: `gh release create v<version> dist/office-popup-router.crx`, then commit and push `updates.xml`. The policy is installed once; its URLs do not change between versions. Raw files are cached for about 5 minutes and Chrome checks for updates every few hours. The signing key stays local, and Chrome rejects a CRX not signed by it, so repo access alone cannot push code to your browser. Private repos do not work, because Chrome cannot authenticate.
+
 ## What it matches
 
 - Dedicated web apps: `word.cloud.microsoft`, `excel.cloud.microsoft`, `powerpoint.cloud.microsoft`, `onenote.cloud.microsoft`, `loop.cloud.microsoft`, `visio.cloud.microsoft`, `whiteboard.cloud.microsoft`
