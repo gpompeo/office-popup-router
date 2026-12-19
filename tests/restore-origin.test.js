@@ -19,7 +19,7 @@ async function scenario({ tabs, active, state = 'normal', activations, afterMove
     },
     windows: {
       onRemoved: { addListener() {} },
-      get: async () => (live ? { ...win, state: calls.some(c => c[0] === 'windows.create') ? afterMoveState || curState : curState } : gone()),
+      get: async (_id, o) => (live ? { ...win, ...(o && o.populate && !calls.some(c => c[0] === 'windows.create') ? { tabs: tabState } : {}), state: calls.some(c => c[0] === 'windows.create') ? afterMoveState || curState : curState } : gone()),
       create: async (o) => {
         calls.push(['windows.create', o.tabId, o.focused]);
         tabState = tabState.filter(t => t.id !== moved).map(t => ({ ...t, active: t.id === afterMoveActive }));
@@ -71,6 +71,10 @@ function check(name, calls, expected, forbidden = []) {
   check('closes an emptied origin window',
     await scenario({ tabs: [3], active: 3, activations: [3], emptyAfter: true }),
     [['windows.remove', 1]]);
+  // A window that held other tabs must never be closed, even if the post-move query looks empty.
+  check('does not close a window that had other tabs',
+    await scenario({ tabs: [2, 3], active: 3, activations: [2, 3], emptyAfter: true }),
+    [], ['windows.remove']);
   // Chrome already closed the origin window: no throw, no restore calls, popup still focused.
   check('origin window already gone',
     await scenario({ tabs: [3], active: 3, activations: [3], windowGone: true }),

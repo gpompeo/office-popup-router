@@ -158,7 +158,7 @@ async function maybePopOutTab(tabId, candidateUrl, windowId) {
   handledTabIds.add(tabId);
 
   try {
-    const win = await chrome.windows.get(windowId);
+    const win = await chrome.windows.get(windowId, { populate: true });
     // Only move tabs out of normal browser windows; leave tabs already inside
     // Omarchy --app= windows or existing popups alone.
     if (win.type !== "normal") {
@@ -168,6 +168,8 @@ async function maybePopOutTab(tabId, candidateUrl, windowId) {
     // Snapshot the origin window before the tab leaves it: Chrome activates
     // an arbitrary neighbour tab afterwards, not the one the user was on.
     const restoreTabId = tabToRestore(windowId, tabId);
+    // Only a window that held nothing but the moved tab may be closed afterwards.
+    const wasOnlyTab = Array.isArray(win.tabs) && win.tabs.length === 1 && win.tabs[0].id === tabId;
 
     const popup = await chrome.windows.create({
       tabId,
@@ -175,7 +177,7 @@ async function maybePopOutTab(tabId, candidateUrl, windowId) {
       focused: true,
     });
 
-    await restoreOriginWindow(windowId, win.state, restoreTabId, popup.id);
+    await restoreOriginWindow(windowId, win.state, restoreTabId, popup.id, wasOnlyTab);
   } catch {
     // Release claim so a later onUpdated event can retry if the tab was busy
     // or mid-attach.
@@ -214,12 +216,16 @@ function tabToRestore(windowId, movedTabId) {
 
 // Put the origin window back the way it was. Failures here must never undo the
 // pop-out itself, so every step is best-effort.
-async function restoreOriginWindow(windowId, savedState, restoreTabId, popupId) {
+async function restoreOriginWindow(windowId, savedState, restoreTabId, popupId, wasOnlyTab) {
   try {
     const tabs = await chrome.tabs.query({ windowId });
     if (tabs.length === 0) {
-      // Link opened in a fresh window that the move left empty.
-      await chrome.windows.remove(windowId);
+      // Link opened in a fresh window that the move left empty. Close it only
+      // if the moved tab was its sole tab, and re-check right before removing
+      // so a tab the user opened in the meantime is never lost.
+      if (wasOnlyTab && (await chrome.tabs.query({ windowId })).length === 0) {
+        await chrome.windows.remove(windowId);
+      }
       return;
     }
     if (restoreTabId != null && tabs.some((t) => t.id === restoreTabId && !t.active)) {
