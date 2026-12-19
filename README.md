@@ -47,7 +47,7 @@ Notes:
 
 ## Configure
 
-SharePoint is restricted to your own tenant, because anyone can create a `*.sharepoint.com` tenant and a third-party link should not pull a tab into a popup. Copy `extension/config.example.js` to `extension/config.js` (gitignored) and set `TENANT_NAMES` (the `contoso` in `contoso.sharepoint.com`; `contoso-my.sharepoint.com` is covered too). Without it, no SharePoint tab is popped out. Rebuild or reload after editing.
+SharePoint is restricted to your own tenant, because anyone can create a `*.sharepoint.com` tenant and a third-party link should not pull a tab into a popup. Copy `extension/config.example.js` to `extension/config.js` (gitignored; the example is empty, so an unedited copy allows nothing) and set `TENANT_NAMES` (the `contoso` in `contoso.sharepoint.com`; `contoso-my.sharepoint.com` is covered too). Without it, no SharePoint tab is popped out. Rebuild or reload after editing.
 
 `forms.cloud.microsoft` is deliberately not matched: it serves content authored by others.
 

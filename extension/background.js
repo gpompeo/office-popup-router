@@ -20,7 +20,11 @@ const OFFICE_APP_HOSTS = new Set([
 let TENANTS = [];
 try {
   importScripts("config.js");
-  TENANTS = (self.TENANT_NAMES || []).map((n) => String(n).toLowerCase());
+  // Only plain tenant labels: a malformed entry (empty, dotted, wildcard-ish)
+  // is ignored so it can never widen the match.
+  TENANTS = (Array.isArray(self.TENANT_NAMES) ? self.TENANT_NAMES : [])
+    .map((n) => String(n).toLowerCase())
+    .filter((n) => /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(n));
 } catch {
   // config.js missing: keep the empty allowlist.
 }

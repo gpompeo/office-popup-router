@@ -19,8 +19,8 @@ const cases=[
  ['https://excel.cloud.microsoft/open',true],
  ['https://onedrive.live.com/edit?id=1',true]];
 let bad=0;
-for(const [cfg,label] of [[['contoso'],'tenant=contoso'],[null,'no config']]){
+for(const [cfg,label] of [[['contoso'],'tenant=contoso'],[null,'no config'],[[],'empty list'],[['','.','a.b','*','-'],'malformed entries']]){
   const f=load(cfg); console.log('--',label);
-  for(const [u,exp] of cases){ const want = cfg? exp : (u.includes('sharepoint')?false:exp); const got=f(u); if(got!==want){bad++;console.log('FAIL',u,got)} }
+  for(const [u,exp] of cases){ const want = (cfg&&cfg[0]==='contoso')? exp : (u.includes('sharepoint')?false:exp); const got=f(u); if(got!==want){bad++;console.log('FAIL',u,got)} }
 }
 console.log(bad? 'FAILURES '+bad : 'all ok');
