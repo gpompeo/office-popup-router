@@ -15,19 +15,30 @@ const OFFICE_APP_HOSTS = new Set([
 // SharePoint is restricted to your own tenant(s): anyone can create a
 // *.sharepoint.com tenant, so matching the whole domain would let a third-party
 // link pull a tab into a popup window. Tenant names (the "contoso" in
-// contoso.sharepoint.com) come from config.js, which is gitignored; see
-// config.example.js. With no config, no SharePoint tab is popped out.
+// contoso.sharepoint.com) are NOT in this package: they come from the managed
+// policy (3rdparty -> TenantNames, see schema.json) that scripts/build.sh
+// generates from a local config file. With no policy, no SharePoint tab is
+// popped out.
 let TENANTS = [];
-try {
-  importScripts("config.js");
+
+function setTenants(names) {
   // Only plain tenant labels: a malformed entry (empty, dotted, wildcard-ish)
   // is ignored so it can never widen the match.
-  TENANTS = (Array.isArray(self.TENANT_NAMES) ? self.TENANT_NAMES : [])
+  TENANTS = (Array.isArray(names) ? names : [])
     .map((n) => String(n).toLowerCase())
     .filter((n) => /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(n));
-} catch {
-  // config.js missing: keep the empty allowlist.
 }
+
+// Resolves once the policy has been read, so a tab event that wakes the
+// service worker never races the (async) storage read.
+const tenantsReady = chrome.storage.managed
+  .get("TenantNames")
+  .then((v) => setTenants(v.TenantNames))
+  .catch(() => {}); // no policy: keep the empty allowlist
+
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "managed" && changes.TenantNames) setTenants(changes.TenantNames.newValue);
+});
 
 function isTenantSharePointHost(host) {
   return TENANTS.some(
@@ -140,6 +151,7 @@ function isOfficeDocUrl(rawUrl) {
 
 async function maybePopOutTab(tabId, candidateUrl, windowId) {
   if (tabId == null || handledTabIds.has(tabId)) return;
+  await tenantsReady;
   if (!isOfficeDocUrl(candidateUrl)) return;
 
   // Claim before awaiting so concurrent onCreated/onUpdated events don't race.

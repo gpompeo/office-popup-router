@@ -1,10 +1,11 @@
 // Run: node tests/url-matching.test.js  (stubs the service-worker globals; no browser needed)
 const fs=require('fs'),vm=require('vm');
-function load(cfg){
-  const self={}; const ctx={self,URL,chrome:{tabs:{onCreated:{addListener(){}},onUpdated:{addListener(){}},onRemoved:{addListener(){}}},windows:{}},
-    importScripts(){ if(!cfg) throw new Error('missing'); self.TENANT_NAMES=cfg; }};
+async function load(cfg){
+  const self={}; const ctx={self,URL,chrome:{storage:{managed:{get:()=>cfg?Promise.resolve({TenantNames:cfg}):Promise.reject(new Error('no policy'))},onChanged:{addListener(){}}},tabs:{onCreated:{addListener(){}},onUpdated:{addListener(){}},onRemoved:{addListener(){}}},windows:{}},
+    };
   vm.createContext(ctx);
-  vm.runInContext(fs.readFileSync(__dirname+'/../extension/background.js','utf8')+';this.f=isOfficeDocUrl',ctx);
+  vm.runInContext(fs.readFileSync(__dirname+'/../extension/background.js','utf8')+';this.f=isOfficeDocUrl;this.r=tenantsReady',ctx);
+  await ctx.r;
   return ctx.f;
 }
 const cases=[
@@ -19,8 +20,9 @@ const cases=[
  ['https://excel.cloud.microsoft/open',true],
  ['https://onedrive.live.com/edit?id=1',true]];
 let bad=0;
-for(const [cfg,label] of [[['contoso'],'tenant=contoso'],[null,'no config'],[[],'empty list'],[['','.','a.b','*','-'],'malformed entries']]){
-  const f=load(cfg); console.log('--',label);
+(async()=>{for(const [cfg,label] of [[['contoso'],'tenant=contoso'],[null,'no config'],[[],'empty list'],[['','.','a.b','*','-'],'malformed entries']]){
+  const f=await load(cfg); console.log('--',label);
   for(const [u,exp] of cases){ const want = (cfg&&cfg[0]==='contoso')? exp : (u.includes('sharepoint')?false:exp); const got=f(u); if(got!==want){bad++;console.log('FAIL',u,got)} }
 }
 console.log(bad? 'FAILURES '+bad : 'all ok');
+})();

@@ -47,7 +47,13 @@ Notes:
 
 ## Configure
 
-SharePoint is restricted to your own tenant, because anyone can create a `*.sharepoint.com` tenant and a third-party link should not pull a tab into a popup. Copy `extension/config.example.js` to `extension/config.js` (gitignored; the example is empty, so an unedited copy allows nothing) and set `TENANT_NAMES` (the `contoso` in `contoso.sharepoint.com`; `contoso-my.sharepoint.com` is covered too). Without it, no SharePoint tab is popped out. Rebuild or reload after editing.
+SharePoint is restricted to your own tenant, because anyone can create a `*.sharepoint.com` tenant and a third-party link should not pull a tab into a popup. The tenant list is **not** part of the extension package, so the CRX and the repo can be published without it. It is read from Chrome's managed storage, which `scripts/build.sh` fills from a local file:
+
+1. `mkdir -p ~/.config/office-popup-router && cp config.example.json ~/.config/office-popup-router/config.json`
+2. Set `tenant_names` (the `contoso` in `contoso.sharepoint.com`; `contoso-my.sharepoint.com` is covered too). Override the location with `OPR_CONFIG=/path/to/config.json`.
+3. Run `scripts/build.sh` and copy the generated policy to `/etc/opt/chrome/policies/managed/`. Changing only the tenant list needs no version bump: re-copy the policy and use Reload policies at `chrome://policy`.
+
+With an empty or missing list, no SharePoint tab is popped out.
 
 `forms.cloud.microsoft` is deliberately not matched: it serves content authored by others.
 

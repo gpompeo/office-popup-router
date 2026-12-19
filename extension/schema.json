@@ -1,0 +1,11 @@
+{
+  "type": "object",
+  "properties": {
+    "TenantNames": {
+      "title": "Microsoft 365 tenant names",
+      "description": "The 'contoso' in contoso.sharepoint.com. SharePoint tabs are popped out only for these tenants.",
+      "type": "array",
+      "items": { "type": "string" }
+    }
+  }
+}

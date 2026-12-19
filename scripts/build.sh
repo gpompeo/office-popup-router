@@ -15,9 +15,15 @@ CHROME="${CHROME:-/opt/google/chrome/chrome}"
 VERSION="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$ROOT/extension/manifest.json")"
 
 mkdir -p "$DIST" "$ROOT/keys"
-if [[ ! -f "$ROOT/extension/config.js" ]]; then
-  echo "warning: extension/config.js missing; SharePoint tabs will NOT pop out." >&2
-  echo "         copy extension/config.example.js to extension/config.js and set TENANT_NAMES." >&2
+# Tenant names live outside the repo and outside the CRX; they only end up in
+# the generated policy file (dist/ and /etc), never in a published artifact.
+CONFIG="${OPR_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/$NAME/config.json}"
+if [[ ! -f "$CONFIG" ]]; then
+  echo "warning: $CONFIG missing; SharePoint tabs will NOT pop out." >&2
+  echo "         copy config.example.json there and set tenant_names." >&2
+  TENANTS_JSON='[]'
+else
+  TENANTS_JSON="$(python3 -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1])).get("tenant_names", [])))' "$CONFIG")"
 fi
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
@@ -47,13 +53,15 @@ EOF
 
 # ExtensionInstallForcelist, not ExtensionSettings: Omarchy's omarchy-extensions.json
 # already sets ExtensionSettings and Chrome keeps only one definition per policy.
-cat > "$DIST/$NAME.json" <<EOF
-{
-  "ExtensionInstallForcelist": [
-    "$ID;file://$DIST/updates.xml"
-  ]
-}
-EOF
+# 3rdparty.extensions.<id> feeds chrome.storage.managed (schema.json in the CRX).
+python3 - "$ID" "file://$DIST/updates.xml" "$TENANTS_JSON" > "$DIST/$NAME.json" <<'PY'
+import json, sys
+ext_id, update_url, tenants = sys.argv[1], sys.argv[2], json.loads(sys.argv[3])
+print(json.dumps({
+    "ExtensionInstallForcelist": [f"{ext_id};{update_url}"],
+    "3rdparty": {"extensions": {ext_id: {"TenantNames": tenants}}},
+}, indent=2))
+PY
 
 echo "id:      $ID"
 echo "version: $VERSION"
