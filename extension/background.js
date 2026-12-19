@@ -1,0 +1,158 @@
+// Office Popup Router
+// Moves Microsoft Office / SharePoint / OneDrive document tabs out of normal
+// browser windows into standalone chromeless popup windows.
+
+const OFFICE_APP_HOSTS = new Set([
+  "word.cloud.microsoft",
+  "excel.cloud.microsoft",
+  "powerpoint.cloud.microsoft",
+  "onenote.cloud.microsoft",
+  "loop.cloud.microsoft",
+  "visio.cloud.microsoft",
+  "whiteboard.cloud.microsoft",
+  "forms.cloud.microsoft",
+]);
+
+const SKIP_HOSTS = [
+  "login.microsoftonline.com",
+  "login.live.com",
+  "account.microsoft.com",
+  "account.live.com",
+];
+
+// SharePoint/OneDrive sharing & editor paths:
+//   /:w:/ Word, /:x:/ Excel, /:p:/ PowerPoint, /:o:/ OneNote,
+//   /:v:/ Visio, /:b:/ PDF/file viewer, /:u:/ generic file, /:t:/ text
+const SHAREPOINT_DOC_PATH =
+  /\/:[wxpovbut]:\/|\/_layouts\/15\/(Doc|WopiFrame|WopiFrame2|viewer)\.aspx/i;
+
+const ONEDRIVE_DOC_PATH =
+  /^\/(edit|view)(\.aspx)?(\/|$)|\/:[wxpovbut]:\/|\/_layouts\/15\/(Doc|WopiFrame|WopiFrame2|viewer)\.aspx/i;
+
+const SHORT_DOC_PATH = /^\/[wxpovb]\//i;
+
+const OFFICE_LAUNCH_PATH = /^\/launch\/(word|excel|powerpoint|onenote|visio)(\/|$)/i;
+
+// Tabs we have already popped out (or are currently popping out) so we never
+// loop or fight the user if they manually drag a tab back into a browser window.
+const handledTabIds = new Set();
+
+function hasQueryParam(params, name) {
+  const target = name.toLowerCase();
+  for (const key of params.keys()) {
+    if (key.toLowerCase() === target) return true;
+  }
+  return false;
+}
+
+function getQueryParam(params, name) {
+  const target = name.toLowerCase();
+  for (const [key, value] of params.entries()) {
+    if (key.toLowerCase() === target) return value.toLowerCase();
+  }
+  return null;
+}
+
+function isOfficeDocUrl(rawUrl) {
+  if (!rawUrl) return false;
+
+  let parsed;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return false;
+  }
+
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+    return false;
+  }
+
+  const host = parsed.hostname.toLowerCase();
+  const path = parsed.pathname;
+  const params = parsed.searchParams;
+
+  if (SKIP_HOSTS.includes(host) || host.endsWith(".msauth.net") || host.endsWith(".microsoftonline.com")) {
+    return false;
+  }
+
+  // Dedicated Office web apps
+  if (OFFICE_APP_HOSTS.has(host)) {
+    return true;
+  }
+
+  // Office Online editor frames (Word/Excel/PowerPoint/Visio)
+  if (host.endsWith(".officeapps.live.com")) {
+    return true;
+  }
+
+  // SharePoint / OneDrive for Business document & editor URLs (excludes folder browsing/downloads)
+  if (host.endsWith(".sharepoint.com")) {
+    if (/\/_layouts\/15\/download\.aspx/i.test(path)) return false;
+    return SHAREPOINT_DOC_PATH.test(path) || hasQueryParam(params, "sourcedoc");
+  }
+
+  // Personal OneDrive document & editor URLs (excludes folder browsing)
+  if (host === "onedrive.live.com") {
+    const action = getQueryParam(params, "action");
+    return (
+      ONEDRIVE_DOC_PATH.test(path) ||
+      hasQueryParam(params, "sourcedoc") ||
+      getQueryParam(params, "o") === "oneup" ||
+      action === "edit" ||
+      action === "view"
+    );
+  }
+
+  // OneDrive short links to Office documents
+  if (host === "1drv.ms") {
+    return SHORT_DOC_PATH.test(path);
+  }
+
+  // office.com app launchers
+  if (host === "www.office.com" || host === "office.com") {
+    return OFFICE_LAUNCH_PATH.test(path);
+  }
+
+  return false;
+}
+
+async function maybePopOutTab(tabId, candidateUrl, windowId) {
+  if (tabId == null || handledTabIds.has(tabId)) return;
+  if (!isOfficeDocUrl(candidateUrl)) return;
+
+  // Claim before awaiting so concurrent onCreated/onUpdated events don't race.
+  handledTabIds.add(tabId);
+
+  try {
+    const win = await chrome.windows.get(windowId);
+    // Only move tabs out of normal browser windows; leave tabs already inside
+    // Omarchy --app= windows or existing popups alone.
+    if (win.type !== "normal") {
+      return;
+    }
+
+    await chrome.windows.create({
+      tabId,
+      type: "popup",
+      focused: true,
+    });
+  } catch {
+    // Release claim so a later onUpdated event can retry if the tab was busy
+    // or mid-attach.
+    handledTabIds.delete(tabId);
+  }
+}
+
+chrome.tabs.onCreated.addListener((tab) => {
+  const url = tab.pendingUrl || tab.url;
+  maybePopOutTab(tab.id, url, tab.windowId);
+});
+
+chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
+  const url = changeInfo.url || tab.pendingUrl || tab.url;
+  maybePopOutTab(tabId, url, tab.windowId);
+});
+
+chrome.tabs.onRemoved.addListener((tabId) => {
+  handledTabIds.delete(tabId);
+});
